@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SalesCast — ML Forecasting System</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+  <style>
+    /* ── RESET & BASE ────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #09090f;
+      --surface:   #13131f;
+      --card:      #1a1a2e;
+      --border:    rgba(255,255,255,0.07);
+      --accent:    #3d8bff;
+      --accent2:   #ff6b35;
+      --accent3:   #34d399;
+      --text:      #e8e8f0;
+      --muted:     #888;
+      --heading:   #ffffff;
+      --radius:    16px;
+      --font-h:    'Syne', sans-serif;
+      --font-b:    'DM Sans', sans-serif;
+      --font-m:    'JetBrains Mono', monospace;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: var(--font-b);
+      background:  var(--bg);
+      color:       var(--text);
+      min-height:  100vh;
+      overflow-x:  hidden;
+    }
+
+    /* ── GRID NOISE BACKGROUND ───────────────────────────────── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      background-image:
+        linear-gradient(rgba(61,139,255,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(61,139,255,0.03) 1px, transparent 1px);
+      background-size: 48px 48px;
+    }
+
+    /* ── HEADER ──────────────────────────────────────────────── */
+    header {
+      position: relative; z-index: 10;
+      padding: 28px 40px;
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      background: rgba(9,9,15,0.85);
+    }
+
+    .logo {
+      font-family: var(--font-h);
+      font-size: 1.6rem; font-weight: 800; color: var(--heading);
+      display: flex; align-items: center; gap: 10px;
+    }
+    .logo span { color: var(--accent); }
+    .logo-icon { font-size: 1.4rem; }
+
+    .header-badge {
+      font-family: var(--font-m);
+      font-size: 0.72rem; letter-spacing: 0.08em;
+      color: var(--accent3);
+      background: rgba(52,211,153,0.1);
+      border: 1px solid rgba(52,211,153,0.25);
+      padding: 6px 14px; border-radius: 999px;
+    }
+
+    /* ── HERO ────────────────────────────────────────────────── */
+    .hero {
+      position: relative; z-index: 5;
+      padding: 72px 40px 48px;
+      max-width: 900px;
+    }
+
+    .hero-label {
+      font-family: var(--font-m); font-size: 0.75rem;
+      letter-spacing: 0.12em; text-transform: uppercase;
+      color: var(--accent); margin-bottom: 18px;
+    }
+
+    .hero h1 {
+      font-family: var(--font-h);
+      font-size: clamp(2rem, 4vw, 3.4rem); font-weight: 800;
+      color: var(--heading); line-height: 1.15;
+      margin-bottom: 20px;
+    }
+    .hero h1 em { color: var(--accent); font-style: normal; }
+
+    .hero p {
+      font-size: 1.05rem; color: var(--muted);
+      max-width: 580px; line-height: 1.75; margin-bottom: 36px;
+    }
+
+    /* ── TRAIN BUTTON ────────────────────────────────────────── */
+    .btn-train {
+      display: inline-flex; align-items: center; gap: 10px;
+      background: var(--accent); color: #fff;
+      font-family: var(--font-h); font-weight: 700; font-size: 0.95rem;
+      padding: 14px 32px; border: none; border-radius: 10px;
+      cursor: pointer; transition: all 0.2s;
+      box-shadow: 0 0 32px rgba(61,139,255,0.35);
+    }
+    .btn-train:hover { background: #5ba0ff; transform: translateY(-2px); }
+    .btn-train:active { transform: translateY(0); }
+    .btn-train:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+    .spinner {
+      width: 18px; height: 18px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      display: none;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── TOAST ───────────────────────────────────────────────── */
+    #toast {
+      position: fixed; bottom: 28px; right: 28px; z-index: 999;
+      padding: 14px 22px; border-radius: 10px;
+      font-family: var(--font-m); font-size: 0.82rem;
+      backdrop-filter: blur(12px);
+      transform: translateY(80px); opacity: 0;
+      transition: all 0.35s ease;
+    }
+    #toast.show { transform: translateY(0); opacity: 1; }
+    #toast.ok    { background: rgba(52,211,153,0.15); border: 1px solid var(--accent3); color: var(--accent3); }
+    #toast.error { background: rgba(255,80,80,0.15);  border: 1px solid #f66; color: #f99; }
+
+    /* ── CONTENT WRAPPER ─────────────────────────────────────── */
+    main {
+      position: relative; z-index: 5;
+      max-width: 1280px; margin: 0 auto;
+      padding: 0 40px 80px;
+    }
+
+    /* ── SECTION TITLE ───────────────────────────────────────── */
+    .section-title {
+      font-family: var(--font-h); font-size: 1.1rem; font-weight: 700;
+      color: var(--heading);
+      display: flex; align-items: center; gap: 10px;
+      margin-bottom: 24px; margin-top: 56px;
+    }
+    .section-title::before {
+      content: '';
+      display: inline-block; width: 4px; height: 22px;
+      background: var(--accent); border-radius: 4px;
+    }
+
+    /* ── METRICS GRID ────────────────────────────────────────── */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 18px; margin-bottom: 8px;
+    }
+
+    .metric-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px 24px;
+      display: flex; flex-direction: column; gap: 8px;
+      transition: border-color 0.2s;
+    }
+    .metric-card:hover { border-color: var(--accent); }
+
+    .metric-label {
+      font-family: var(--font-m); font-size: 0.7rem;
+      letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted);
+    }
+    .metric-value {
+      font-family: var(--font-h); font-size: 2rem; font-weight: 700;
+      color: var(--heading);
+    }
+    .metric-sub {
+      font-size: 0.78rem; color: var(--muted);
+    }
+    .metric-card.arima .metric-value { color: var(--accent2); }
+    .metric-card.rf    .metric-value { color: var(--accent3); }
+
+    /* ── FORECAST TABLE ──────────────────────────────────────── */
+    .tables-row {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 24px;
+    }
+    @media (max-width: 760px) { .tables-row { grid-template-columns: 1fr; } }
+
+    .fc-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .fc-card-head {
+      padding: 18px 24px;
+      border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .fc-card-head h3 {
+      font-family: var(--font-h); font-weight: 700; font-size: 0.95rem;
+      color: var(--heading);
+    }
+    .badge {
+      font-family: var(--font-m); font-size: 0.68rem;
+      padding: 4px 10px; border-radius: 999px; letter-spacing: 0.07em;
+    }
+    .badge-arima { background: rgba(255,107,53,0.12); color: var(--accent2);
+                   border: 1px solid rgba(255,107,53,0.25); }
+    .badge-rf    { background: rgba(52,211,153,0.12); color: var(--accent3);
+                   border: 1px solid rgba(52,211,153,0.25); }
+
+    .fc-table { width: 100%; border-collapse: collapse; }
+    .fc-table th {
+      font-family: var(--font-m); font-size: 0.68rem;
+      letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted);
+      padding: 10px 20px; text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+    .fc-table td {
+      padding: 11px 20px; font-size: 0.88rem;
+      border-bottom: 1px solid rgba(255,255,255,0.03);
+    }
+    .fc-table tbody tr:hover { background: rgba(255,255,255,0.03); }
+    .fc-table td.date { color: var(--muted); font-family: var(--font-m); font-size: 0.8rem; }
+    .fc-table td.val  { font-weight: 600; color: var(--heading); font-family: var(--font-m); }
+
+    /* bar inside cell */
+    .bar-wrap { display: flex; align-items: center; gap: 8px; }
+    .bar      { height: 5px; border-radius: 999px; min-width: 4px; }
+
+    /* ── CHART GRID ──────────────────────────────────────────── */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(520px, 1fr));
+      gap: 24px;
+    }
+    @media (max-width: 600px) { .charts-grid { grid-template-columns: 1fr; } }
+
+    .chart-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+    }
+    .chart-card h3 {
+      font-family: var(--font-h); font-weight: 700; font-size: 0.9rem;
+      color: var(--heading); margin-bottom: 16px;
+    }
+
+    /* ── IMAGE PLOTS GRID ────────────────────────────────────── */
+    .plots-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(480px, 1fr));
+      gap: 20px;
+    }
+    @media (max-width: 560px) { .plots-grid { grid-template-columns: 1fr; } }
+
+    .plot-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .plot-card-head {
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+      font-family: var(--font-h); font-size: 0.85rem;
+      font-weight: 700; color: var(--heading);
+    }
+    .plot-card img {
+      width: 100%; display: block;
+      background: #0d0d1a;
+    }
+
+    /* ── PLACEHOLDER ─────────────────────────────────────────── */
+    .placeholder {
+      text-align: center; padding: 80px 40px;
+      background: var(--card); border: 1px dashed var(--border);
+      border-radius: var(--radius);
+    }
+    .placeholder .big-icon { font-size: 3rem; margin-bottom: 16px; }
+    .placeholder h2 {
+      font-family: var(--font-h); font-size: 1.3rem;
+      color: var(--heading); margin-bottom: 10px;
+    }
+    .placeholder p { color: var(--muted); font-size: 0.9rem; }
+
+    /* ── FOOTER ──────────────────────────────────────────────── */
+    footer {
+      position: relative; z-index: 5;
+      text-align: center; padding: 28px;
+      font-size: 0.78rem; color: var(--muted);
+      border-top: 1px solid var(--border);
+      font-family: var(--font-m);
+    }
+
+    /* ── SKELETON ANIMATION ──────────────────────────────────── */
+    .skeleton {
+      background: linear-gradient(90deg, var(--card) 25%, #202030 50%, var(--card) 75%);
+      background-size: 200%;
+      animation: shimmer 1.4s infinite;
+      border-radius: 6px;
+    }
+    @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+  </style>
+</head>
+
+<body>
+
+<!-- ── HEADER ──────────────────────────────────────────────────────────────── -->
+<header>
+  <div class="logo">
+    <span class="logo-icon">📈</span>
+    Sales<span>Cast</span>
+  </div>
+  <span class="header-badge">ARIMA · Random Forest · Time Series</span>
+</header>
+
+<!-- ── HERO ────────────────────────────────────────────────────────────────── -->
+<section class="hero">
+  <p class="hero-label">Final Year Project · Machine Learning &amp; Time Series Analysis</p>
+  <h1>Sales Forecasting<br/><em>powered by AI</em></h1>
+  <p>An end-to-end pipeline that ingests historical sales data, applies ARIMA for long-horizon time-series forecasting and Random Forest for short-range ML predictions, and surfaces actionable insights.</p>
+
+  <button class="btn-train" id="btnTrain" onclick="runTraining()">
+    <div class="spinner" id="spinner"></div>
+    <span id="btnLabel">⚡ Train Models</span>
+  </button>
+</section>
+
+<!-- ── MAIN ─────────────────────────────────────────────────────────────────── -->
+<main id="mainContent">
+
+  {% if trained %}
+    <!-- ── METRICS ────────────────────────────────────────────────────── -->
+    <p class="section-title">Model Metrics</p>
+    <div class="metrics-grid" id="metricsGrid">
+      <!-- populated by JS -->
+    </div>
+
+    <!-- ── FORECAST TABLES ───────────────────────────────────────────── -->
+    <p class="section-title">Forecasts</p>
+    <div class="tables-row">
+      <div class="fc-card">
+        <div class="fc-card-head">
+          <h3>ARIMA – 30-Day Forecast</h3>
+          <span class="badge badge-arima">ARIMA(5,1,2)</span>
+        </div>
+        <table class="fc-table">
+          <thead><tr><th>#</th><th>Date</th><th>Units Forecast</th></tr></thead>
+          <tbody id="arimaTable"></tbody>
+        </table>
+      </div>
+      <div class="fc-card">
+        <div class="fc-card-head">
+          <h3>Random Forest – 7-Day Forecast</h3>
+          <span class="badge badge-rf">RF · 300 trees</span>
+        </div>
+        <table class="fc-table">
+          <thead><tr><th>#</th><th>Date</th><th>Units Forecast</th></tr></thead>
+          <tbody id="rfTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ── CHARTS ─────────────────────────────────────────────────────── -->
+    <p class="section-title">Interactive Charts</p>
+    <div class="charts-grid">
+      <div class="chart-card">
+        <h3>ARIMA – 30-Day Forecast</h3>
+        <canvas id="arimaChart" height="200"></canvas>
+      </div>
+      <div class="chart-card">
+        <h3>Random Forest – 7-Day Forecast</h3>
+        <canvas id="rfChart" height="200"></canvas>
+      </div>
+    </div>
+
+    <!-- ── MATPLOTLIB PLOTS ───────────────────────────────────────────── -->
+    <p class="section-title">Detailed Plots</p>
+    <div class="plots-grid">
+      {% set plots = [
+        ("eda_trend.png",          "Sales Trend – Full History"),
+        ("eda_weekly.png",         "Weekly Seasonality"),
+        ("eda_monthly.png",        "Monthly Seasonality"),
+        ("eda_promo_holiday.png",  "Promotion &amp; Holiday Effect"),
+        ("eda_distributions.png",  "Data Distributions"),
+        ("arima_test.png",         "ARIMA – Actual vs Predicted"),
+        ("arima_forecast.png",     "ARIMA – 30-Day Forecast"),
+        ("rf_test.png",            "Random Forest – Actual vs Predicted"),
+        ("rf_forecast.png",        "RF – 7-Day Forecast"),
+        ("rf_importance.png",      "RF – Feature Importances"),
+        ("model_comparison.png",   "Model Comparison"),
+      ] %}
+      {% for fname, title in plots %}
+      <div class="plot-card">
+        <div class="plot-card-head">{{ title }}</div>
+        <img src="{{ url_for('static', filename=fname) }}" alt="{{ title }}" loading="lazy"/>
+      </div>
+      {% endfor %}
+    </div>
+
+  {% else %}
+    <!-- ── PLACEHOLDER ───────────────────────────────────────────────── -->
+    <div class="placeholder" id="placeholder">
+      <div class="big-icon">🤖</div>
+      <h2>Models not trained yet</h2>
+      <p>Click <strong>Train Models</strong> above to generate the dataset, run EDA, train ARIMA &amp; Random Forest models, and build all visualizations.</p>
+    </div>
+  {% endif %}
+
+</main>
+
+<div id="toast"></div>
+
+<footer>
+  Sales Forecasting System · Built with Python · Flask · Statsmodels · Scikit-Learn · Final Year Project
+</footer>
+
+
+<script>
+/* ── Training button ─────────────────────────────────────────────────── */
+async function runTraining() {
+  const btn     = document.getElementById('btnTrain');
+  const spinner = document.getElementById('spinner');
+  const label   = document.getElementById('btnLabel');
+
+  btn.disabled    = true;
+  spinner.style.display = 'block';
+  label.textContent = 'Training… (may take 1–2 min)';
+
+  try {
+    const res  = await fetch('/run', { method: 'POST' });
+    const data = await res.json();
+    if (data.status === 'ok') {
+      showToast('✅ ' + data.message, 'ok');
+      setTimeout(() => location.reload(), 1500);
+    } else {
+      showToast('❌ ' + data.message, 'error');
+      btn.disabled = false;
+      spinner.style.display = 'none';
+      label.textContent = '⚡ Train Models';
+    }
+  } catch (e) {
+    showToast('❌ Network error', 'error');
+    btn.disabled = false;
+    spinner.style.display = 'none';
+    label.textContent = '⚡ Train Models';
+  }
+}
+
+/* ── Toast ───────────────────────────────────────────────────────────── */
+function showToast(msg, type='ok') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className   = `show ${type}`;
+  setTimeout(() => { t.className = ''; }, 4000);
+}
+
+/* ── Load forecasts via API ──────────────────────────────────────────── */
+async function loadForecasts() {
+  try {
+    const res  = await fetch('/api/forecasts');
+    const data = await res.json();
+    if (!data.trained) return;
+
+    renderMetrics(data.arima_metrics, data.rf_metrics);
+    renderTable('arimaTable', data.arima_forecast, '#ff6b35');
+    renderTable('rfTable',    data.rf_forecast,    '#34d399');
+    renderChart('arimaChart', data.arima_forecast, 'ARIMA Forecast', '#ff6b35');
+    renderChart('rfChart',    data.rf_forecast,    'RF Forecast',    '#34d399');
+  } catch (e) { console.warn('API error', e); }
+}
+
+/* ── Metrics ─────────────────────────────────────────────────────────── */
+function renderMetrics(arima, rf) {
+  const grid = document.getElementById('metricsGrid');
+  if (!grid) return;
+
+  const cards = [
+    { label:'ARIMA – MAE',  val: arima.MAE,  sub:'Mean Abs Error',   cls:'arima' },
+    { label:'ARIMA – RMSE', val: arima.RMSE, sub:'Root Mean Sq Err', cls:'arima' },
+    { label:'RF – MAE',     val: rf.MAE,     sub:'Mean Abs Error',   cls:'rf'    },
+    { label:'RF – RMSE',    val: rf.RMSE,    sub:'Root Mean Sq Err', cls:'rf'    },
+  ];
+  grid.innerHTML = cards.map(c => `
+    <div class="metric-card ${c.cls}">
+      <div class="metric-label">${c.label}</div>
+      <div class="metric-value">${(+c.val).toFixed(1)}</div>
+      <div class="metric-sub">${c.sub} · units</div>
+    </div>`).join('');
+}
+
+/* ── Table ───────────────────────────────────────────────────────────── */
+function renderTable(id, rows, color) {
+  const tbody = document.getElementById(id);
+  if (!tbody || !rows.length) return;
+
+  const vals  = rows.map(r => r.Forecast_Units);
+  const maxV  = Math.max(...vals);
+
+  tbody.innerHTML = rows.map((r, i) => {
+    const pct = (r.Forecast_Units / maxV * 100).toFixed(0);
+    return `<tr>
+      <td>${i+1}</td>
+      <td class="date">${r.Date}</td>
+      <td class="val">
+        <div class="bar-wrap">
+          <div class="bar" style="width:${pct}px;background:${color};opacity:0.7"></div>
+          ${r.Forecast_Units}
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+/* ── Chart.js ────────────────────────────────────────────────────────── */
+function renderChart(id, rows, label, color) {
+  const canvas = document.getElementById(id);
+  if (!canvas || !rows.length) return;
+
+  new Chart(canvas, {
+    type: 'line',
+    data: {
+      labels:   rows.map(r => r.Date),
+      datasets: [{
+        label,
+        data:        rows.map(r => r.Forecast_Units),
+        borderColor: color,
+        backgroundColor: color + '18',
+        pointBackgroundColor: color,
+        pointRadius:  4,
+        pointHoverRadius: 6,
+        borderWidth:  2.5,
+        tension:      0.35,
+        fill:         true,
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { labels: { color: '#888', font: { family:'JetBrains Mono', size:11 } } },
+        tooltip: { backgroundColor: '#1a1a2e', titleColor:'#fff', bodyColor:'#aaa' }
+      },
+      scales: {
+        x: { ticks: { color:'#666', font:{family:'JetBrains Mono',size:10} },
+             grid:  { color:'rgba(255,255,255,0.04)' } },
+        y: { ticks: { color:'#666', font:{family:'JetBrains Mono',size:10} },
+             grid:  { color:'rgba(255,255,255,0.04)' } }
+      }
+    }
+  });
+}
+
+/* ── Init ────────────────────────────────────────────────────────────── */
+document.addEventListener('DOMContentLoaded', loadForecasts);
+</script>
+
+</body>
+</html>
